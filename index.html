@@ -1,0 +1,910 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tolerance Stack-Up Analyzer</title>
+<link href="https://fonts.googleapis.com/css2?family=Oxanium:wght@300;400;500;600;700&family=Courier+Prime:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg:      #08111e;
+  --bg2:     #0c1929;
+  --bg3:     #101f33;
+  --bg4:     #152540;
+  --border:  #1a3050;
+  --border2: #204060;
+  --border3: #2a5278;
+  --cyan:    #00d4ff;
+  --cyan2:   #0096cc;
+  --cyan3:   #004466;
+  --white:   #e8f4ff;
+  --text:    #c8dff0;
+  --text2:   #6090b8;
+  --text3:   #2a4860;
+  --green:   #00ff9d;
+  --green2:  #00aa68;
+  --red:     #ff4466;
+  --red2:    #aa1133;
+  --amber:   #ffcc44;
+  --amber2:  #886600;
+  --grid-line: rgba(0, 180, 220, 0.07);
+  --mono:    'Courier Prime', monospace;
+  --display: 'Oxanium', sans-serif;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--display);
+  min-height: 100vh;
+  font-size: 14px;
+  /* blueprint grid */
+  background-image:
+    linear-gradient(var(--grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
+/* ─── Header ─────────────────────────── */
+header {
+  background: rgba(8,17,30,0.95);
+  border-bottom: 1px solid var(--border2);
+  padding: 0 28px;
+  height: 54px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  backdrop-filter: blur(8px);
+}
+.logo { display: flex; align-items: center; gap: 14px; }
+.logo-icon {
+  width: 36px; height: 36px;
+  border: 1.5px solid var(--cyan);
+  border-radius: 3px;
+  display: flex; align-items: center; justify-content: center;
+  position: relative;
+}
+.logo-icon::before {
+  content: '';
+  position: absolute;
+  width: 70%; height: 1.5px;
+  background: var(--cyan);
+  box-shadow: 0 0 6px var(--cyan);
+}
+.logo-icon::after {
+  content: '';
+  position: absolute;
+  height: 70%; width: 1.5px;
+  background: var(--cyan);
+  box-shadow: 0 0 6px var(--cyan);
+}
+.logo-text { font-family: var(--display); font-size: 14px; font-weight: 600; color: var(--white); letter-spacing: 0.05em; }
+.logo-sub  { font-family: var(--mono); font-size: 9px; color: var(--text3); letter-spacing: 0.1em; text-transform: uppercase; margin-top: 2px; }
+.hdr-badges { display: flex; align-items: center; gap: 12px; }
+.hbadge {
+  font-family: var(--mono); font-size: 9px; letter-spacing: 0.1em; text-transform: uppercase;
+  padding: 3px 8px; border-radius: 2px; border: 1px solid var(--border3); color: var(--text2);
+}
+.hbadge.active { border-color: var(--cyan2); color: var(--cyan); background: rgba(0,212,255,0.06); }
+#clock { font-family: var(--mono); font-size: 11px; color: var(--text3); }
+
+/* ─── Layout ─────────────────────────── */
+.wrap { max-width: 1360px; margin: 0 auto; padding: 24px 28px; }
+
+/* ─── Section title ─────────────────── */
+.sec-title {
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--text3);
+  margin-bottom: 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.sec-title::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+
+/* ─── Cards ─────────────────────────── */
+.card {
+  background: rgba(12,25,41,0.92);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  overflow: hidden;
+  backdrop-filter: blur(4px);
+}
+.card-header {
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(16,31,51,0.8);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.card-title {
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text2);
+}
+.card-body { padding: 18px 20px; }
+
+/* ─── Project info bar ──────────────── */
+.project-bar {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr) auto;
+  gap: 14px;
+  align-items: end;
+  margin-bottom: 20px;
+}
+.pf label {
+  display: block; font-family: var(--mono); font-size: 9px;
+  letter-spacing: 0.1em; text-transform: uppercase; color: var(--text3); margin-bottom: 5px;
+}
+.pf input, .pf select {
+  width: 100%; background: var(--bg3); border: 1px solid var(--border);
+  border-radius: 3px; color: var(--text); font-family: var(--mono);
+  font-size: 12px; padding: 7px 10px; outline: none; transition: border 0.15s;
+}
+.pf input:focus, .pf select:focus { border-color: var(--cyan2); }
+.pf select option { background: var(--bg2); }
+
+/* ─── Main grid ─────────────────────── */
+.main-grid {
+  display: grid;
+  grid-template-columns: 1fr 420px;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+/* ─── Dimension table ───────────────── */
+.dim-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.dim-table th {
+  background: var(--bg4);
+  font-family: var(--mono); font-size: 9px; letter-spacing: 0.1em; text-transform: uppercase;
+  color: var(--text3); padding: 9px 12px; text-align: left; border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+.dim-table td { padding: 9px 12px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.dim-table tr:hover td { background: rgba(0,212,255,0.03); }
+.dim-table tr:last-child td { border-bottom: none; }
+.dir-badge {
+  font-family: var(--mono); font-size: 10px; padding: 2px 7px; border-radius: 2px;
+  font-weight: 700; letter-spacing: 0.05em;
+}
+.dir-pos { background: rgba(0,255,157,0.12); color: var(--green); }
+.dir-neg { background: rgba(255,68,102,0.12); color: var(--red); }
+.nom-val { font-family: var(--mono); font-size: 12px; color: var(--white); font-weight: 500; }
+.tol-val { font-family: var(--mono); font-size: 11px; color: var(--cyan); }
+.contrib-bar-wrap { width: 80px; height: 6px; background: var(--bg4); border-radius: 2px; overflow: hidden; display: inline-block; vertical-align: middle; margin-right: 6px; }
+.contrib-bar { height: 100%; border-radius: 2px; background: var(--cyan2); }
+.contrib-pct { font-family: var(--mono); font-size: 10px; color: var(--text2); }
+.btn-del-dim {
+  font-family: var(--mono); font-size: 10px; padding: 3px 7px; border-radius: 2px;
+  border: 1px solid var(--border2); background: transparent; color: var(--text3);
+  cursor: pointer; transition: all 0.15s;
+}
+.btn-del-dim:hover { border-color: var(--red); color: var(--red); }
+
+/* ─── Add dimension form ─────────────── */
+.add-dim-form {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr 1fr 1fr auto;
+  gap: 10px;
+  padding: 14px 16px;
+  background: var(--bg3);
+  border-top: 1px solid var(--border);
+  align-items: end;
+}
+.add-dim-form .ff label { display: block; font-family: var(--mono); font-size: 9px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text3); margin-bottom: 4px; }
+.add-dim-form input, .add-dim-form select {
+  width: 100%; background: var(--bg4); border: 1px solid var(--border2);
+  border-radius: 3px; color: var(--text); font-family: var(--mono);
+  font-size: 12px; padding: 7px 9px; outline: none; transition: border 0.15s;
+}
+.add-dim-form input:focus, .add-dim-form select:focus { border-color: var(--cyan); }
+.btn-add-dim {
+  font-family: var(--mono); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase;
+  padding: 8px 16px; border-radius: 3px; border: 1px solid var(--cyan2);
+  background: rgba(0,212,255,0.08); color: var(--cyan); cursor: pointer; transition: all 0.15s;
+  white-space: nowrap; height: 34px;
+}
+.btn-add-dim:hover { background: rgba(0,212,255,0.18); }
+
+/* ─── Results panel ─────────────────── */
+.results-panel { display: flex; flex-direction: column; gap: 14px; }
+
+.result-block {
+  padding: 16px 18px;
+  border-radius: 4px;
+  border: 1px solid;
+}
+.rb-ok   { border-color: var(--green2); background: rgba(0,255,157,0.04); }
+.rb-warn { border-color: var(--amber2); background: rgba(255,204,68,0.05); }
+.rb-fail { border-color: var(--red2);   background: rgba(255,68,102,0.05); }
+.rb-info { border-color: var(--border2); background: var(--bg3); }
+
+.result-label {
+  font-family: var(--mono); font-size: 9px; letter-spacing: 0.12em; text-transform: uppercase;
+  margin-bottom: 6px;
+}
+.rb-ok   .result-label { color: var(--green2); }
+.rb-warn .result-label { color: var(--amber); }
+.rb-fail .result-label { color: var(--red); }
+.rb-info .result-label { color: var(--text3); }
+
+.result-value {
+  font-family: var(--mono); font-size: 32px; font-weight: 700;
+  letter-spacing: -1px; line-height: 1;
+}
+.rb-ok   .result-value { color: var(--green); }
+.rb-warn .result-value { color: var(--amber); }
+.rb-fail .result-value { color: var(--red); }
+.rb-info .result-value { color: var(--cyan); }
+
+.result-sub { font-size: 11px; margin-top: 5px; }
+.rb-ok   .result-sub { color: var(--green2); }
+.rb-warn .result-sub { color: var(--amber2); }
+.rb-fail .result-sub { color: var(--red2); }
+.rb-info .result-sub { color: var(--text2); }
+
+.result-detail {
+  font-family: var(--mono); font-size: 11px; color: var(--text2);
+  margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border);
+  line-height: 1.7;
+}
+
+/* ─── Comparison table ──────────────── */
+.method-compare {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.method-card {
+  padding: 12px 14px;
+  border-radius: 3px;
+  border: 1px solid var(--border2);
+  background: var(--bg3);
+}
+.method-name {
+  font-family: var(--mono); font-size: 9px; letter-spacing: 0.1em;
+  text-transform: uppercase; color: var(--text2); margin-bottom: 6px;
+}
+.method-val {
+  font-family: var(--mono); font-size: 20px; font-weight: 700; color: var(--cyan);
+}
+.method-sub { font-family: var(--mono); font-size: 10px; color: var(--text3); margin-top: 3px; }
+
+/* ─── Visualizer ────────────────────── */
+.viz-wrap { padding: 0; }
+canvas { display: block; }
+
+/* ─── Gauge ─────────────────────────── */
+.gauge-row {
+  display: flex; align-items: center; gap: 10px;
+  margin-bottom: 10px;
+}
+.gauge-label { font-family: var(--mono); font-size: 11px; color: var(--text2); width: 110px; flex-shrink: 0; }
+.gauge-track { flex: 1; height: 8px; background: var(--bg4); border-radius: 2px; overflow: hidden; }
+.gauge-fill  { height: 100%; border-radius: 2px; transition: width 0.6s ease; }
+.gauge-val   { font-family: var(--mono); font-size: 11px; color: var(--cyan); min-width: 60px; text-align: right; }
+
+/* ─── Controls strip ────────────────── */
+.controls-strip {
+  display: flex; gap: 10px; align-items: center;
+  padding: 14px 20px; border-top: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+.btn-ctrl {
+  font-family: var(--mono); font-size: 10px; letter-spacing: 0.07em; text-transform: uppercase;
+  padding: 7px 14px; border-radius: 3px; border: 1px solid var(--border2);
+  background: var(--bg3); color: var(--text2); cursor: pointer; transition: all 0.15s;
+}
+.btn-ctrl:hover { border-color: var(--cyan2); color: var(--cyan); }
+.btn-ctrl.primary { border-color: var(--cyan2); color: var(--cyan); background: rgba(0,212,255,0.06); }
+.btn-ctrl.primary:hover { background: rgba(0,212,255,0.15); }
+
+/* ─── Sigma banner ───────────────────── */
+.sigma-banner {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.sigma-card {
+  background: rgba(12,25,41,0.92);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 14px 16px;
+  border-top: 2px solid var(--border2);
+}
+.sigma-card.s-ok   { border-top-color: var(--green); }
+.sigma-card.s-warn { border-top-color: var(--amber); }
+.sigma-card.s-fail { border-top-color: var(--red); }
+.sigma-card.s-info { border-top-color: var(--cyan); }
+.sc-label { font-family: var(--mono); font-size: 9px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text3); margin-bottom: 6px; }
+.sc-val   { font-family: var(--mono); font-size: 28px; font-weight: 700; letter-spacing: -1px; line-height: 1; }
+.sc-sub   { font-size: 11px; color: var(--text2); margin-top: 3px; }
+.s-ok   .sc-val { color: var(--green); }
+.s-warn .sc-val { color: var(--amber); }
+.s-fail .sc-val { color: var(--red); }
+.s-info .sc-val { color: var(--cyan); }
+
+/* scrollbar */
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 3px; }
+
+/* empty */
+.empty-row td { text-align: center; padding: 32px 20px; color: var(--text3); font-family: var(--mono); font-size: 11px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon"></div>
+    <div>
+      <div class="logo-text">Tolerance Stack-Up Analyzer</div>
+      <div class="logo-sub">Worst-Case · RSS · Cpk Analysis</div>
+    </div>
+  </div>
+  <div class="hdr-badges">
+    <span class="hbadge active" id="method-badge">WORST-CASE + RSS</span>
+    <span class="hbadge">ISO 2768</span>
+    <span id="clock"></span>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <!-- Project bar -->
+  <div class="project-bar" style="margin-bottom:20px;">
+    <div class="pf"><label>Assembly / System</label><input id="p-assy" value="IoT Sensor Housing Assembly" placeholder="Assembly name"></div>
+    <div class="pf"><label>Drawing Reference</label><input id="p-dwg" value="STR-V3-001-ASM" placeholder="Drawing No."></div>
+    <div class="pf"><label>Engineer</label><input id="p-eng" value="G. Caires" placeholder="Name"></div>
+    <div class="pf">
+      <label>Allowable Gap (mm)</label>
+      <input type="number" id="p-gap" value="0.10" step="0.01" oninput="recalc()" placeholder="Min clearance">
+    </div>
+    <div class="pf" style="grid-column:span 1;">
+      <label>Sigma target (σ)</label>
+      <select id="p-sigma" onchange="recalc()">
+        <option value="3">3σ — 99.73%</option>
+        <option value="4">4σ — 99.994%</option>
+        <option value="5">5σ — 99.9999%</option>
+        <option value="6" selected>6σ — 99.9999966%</option>
+      </select>
+    </div>
+  </div>
+
+  <!-- Sigma KPI bar -->
+  <div class="sigma-banner">
+    <div class="sigma-card s-info" id="sk-dims">
+      <div class="sc-label">Dimensions in chain</div>
+      <div class="sc-val" id="skv-dims">0</div>
+      <div class="sc-sub">contributing factors</div>
+    </div>
+    <div class="sigma-card s-info" id="sk-nominal">
+      <div class="sc-label">Nominal stack</div>
+      <div class="sc-val" id="skv-nominal">0.000</div>
+      <div class="sc-sub">mm accumulated</div>
+    </div>
+    <div class="sigma-card s-info" id="sk-wc">
+      <div class="sc-label">Worst-case gap</div>
+      <div class="sc-val" id="skv-wc">—</div>
+      <div class="sc-sub" id="skv-wc-sub">not calculated</div>
+    </div>
+    <div class="sigma-card s-info" id="sk-rss">
+      <div class="sc-label">RSS gap (6σ)</div>
+      <div class="sc-val" id="skv-rss">—</div>
+      <div class="sc-sub" id="skv-rss-sub">not calculated</div>
+    </div>
+  </div>
+
+  <!-- Main grid -->
+  <div class="main-grid">
+
+    <!-- Left: dimension chain -->
+    <div>
+      <div class="sec-title">Dimension chain</div>
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Loop diagram — contributing dimensions</div>
+          <span style="font-family:var(--mono);font-size:9px;color:var(--text3)">+ = increases gap · – = decreases gap</span>
+        </div>
+        <div style="overflow-x:auto;">
+          <table class="dim-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Description</th>
+                <th>Dir.</th>
+                <th>Nominal (mm)</th>
+                <th>± Tol (mm)</th>
+                <th>Contribution</th>
+                <th>Cpk</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="dim-tbody">
+              <tr class="empty-row" id="dim-empty">
+                <td colspan="8">No dimensions added yet. Use the form below to build your stack.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Add form -->
+        <div class="add-dim-form">
+          <div class="ff">
+            <label>Description</label>
+            <input type="text" id="d-desc" placeholder="e.g. Case wall thickness">
+          </div>
+          <div class="ff">
+            <label>Direction</label>
+            <select id="d-dir">
+              <option value="1">+ (increases)</option>
+              <option value="-1">– (decreases)</option>
+            </select>
+          </div>
+          <div class="ff">
+            <label>Nominal (mm)</label>
+            <input type="number" id="d-nom" step="0.001" placeholder="e.g. 12.000">
+          </div>
+          <div class="ff">
+            <label>± Tolerance (mm)</label>
+            <input type="number" id="d-tol" step="0.001" placeholder="e.g. 0.050" min="0.001">
+          </div>
+          <div class="ff">
+            <label>Cpk (opt.)</label>
+            <input type="number" id="d-cpk" step="0.01" placeholder="1.33" value="1.33" min="0.1">
+          </div>
+          <button class="btn-add-dim" onclick="addDim()">+ Add</button>
+        </div>
+        <div class="controls-strip">
+          <button class="btn-ctrl primary" onclick="loadDemo()">⬡ Load Demo Assembly</button>
+          <button class="btn-ctrl" onclick="clearAll()">✕ Clear All</button>
+          <button class="btn-ctrl" onclick="exportCSV()">↓ Export CSV</button>
+          <span style="font-family:var(--mono);font-size:9px;color:var(--text3);margin-left:auto;">Tolerance Stack-Up Analyzer · G. Caires</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right: results -->
+    <div class="results-panel">
+      <div class="sec-title">Analysis results</div>
+
+      <!-- WC result -->
+      <div class="result-block rb-info" id="rb-wc">
+        <div class="result-label">Worst-Case Analysis</div>
+        <div class="result-value" id="rv-wc">—</div>
+        <div class="result-sub" id="rs-wc">Add dimensions to calculate</div>
+        <div class="result-detail" id="rd-wc">
+          Worst-case adds all tolerances arithmetically.<br>
+          Gap = Nominal gap − Σ|tolerances|<br>
+          Conservative — guarantees 100% of parts assemble.
+        </div>
+      </div>
+
+      <!-- RSS result -->
+      <div class="result-block rb-info" id="rb-rss">
+        <div class="result-label">RSS Analysis (Statistical)</div>
+        <div class="result-value" id="rv-rss">—</div>
+        <div class="result-sub" id="rs-rss">Root Sum of Squares method</div>
+        <div class="result-detail" id="rd-rss">
+          RSS = √(Σ tᵢ²) × σ-factor<br>
+          Assumes normal distribution of each dimension.<br>
+          More realistic for production — not all parts at max tolerance.
+        </div>
+      </div>
+
+      <!-- Comparison -->
+      <div class="card">
+        <div class="card-header"><div class="card-title">Method comparison</div></div>
+        <div class="card-body" style="padding:14px;">
+          <div class="method-compare">
+            <div class="method-card">
+              <div class="method-name">Worst-Case gap</div>
+              <div class="method-val" id="mc-wc">—</div>
+              <div class="method-sub">100% of assemblies</div>
+            </div>
+            <div class="method-card">
+              <div class="method-name">RSS gap (σ target)</div>
+              <div class="method-val" id="mc-rss">—</div>
+              <div class="method-sub" id="mc-rss-sub">statistical estimate</div>
+            </div>
+          </div>
+          <div style="margin-top:14px;">
+            <div class="gauge-row">
+              <div class="gauge-label">Worst-Case</div>
+              <div class="gauge-track"><div class="gauge-fill" id="gf-wc" style="width:0%;background:var(--cyan2)"></div></div>
+              <div class="gauge-val" id="gv-wc">—</div>
+            </div>
+            <div class="gauge-row">
+              <div class="gauge-label">RSS (6σ)</div>
+              <div class="gauge-track"><div class="gauge-fill" id="gf-rss" style="width:0%;background:var(--green)"></div></div>
+              <div class="gauge-val" id="gv-rss">—</div>
+            </div>
+            <div class="gauge-row">
+              <div class="gauge-label">Required gap</div>
+              <div class="gauge-track"><div class="gauge-fill" id="gf-req" style="width:50%;background:var(--amber)"></div></div>
+              <div class="gauge-val" id="gv-req">—</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Verdict -->
+      <div class="result-block rb-info" id="rb-verdict">
+        <div class="result-label">Assembly Verdict</div>
+        <div class="result-value" id="rv-verdict" style="font-size:18px;letter-spacing:0;">Add dimensions to see verdict</div>
+        <div class="result-sub" id="rs-verdict"></div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Visualizer -->
+  <div class="sec-title">Stack visualizer — dimension chain diagram</div>
+  <div class="card" style="margin-bottom:16px;">
+    <div class="card-header">
+      <div class="card-title">Linear stack · each bar = one dimension · width = nominal · color = tolerance contribution</div>
+    </div>
+    <canvas id="viz" height="140" style="width:100%;display:block;"></canvas>
+  </div>
+
+</div>
+
+<script>
+// ─── State ──────────────────────────────────────────────────────
+let dims = [];
+let nextId = 1;
+
+// ─── Clock ──────────────────────────────────────────────────────
+function tick() {
+  const now = new Date();
+  document.getElementById('clock').textContent =
+    now.toLocaleDateString('en-US',{month:'short',day:'numeric'}) + '  ' +
+    now.toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'});
+}
+tick(); setInterval(tick, 30000);
+
+// ─── Add dimension ───────────────────────────────────────────────
+function addDim() {
+  const desc = document.getElementById('d-desc').value.trim();
+  const dir  = parseFloat(document.getElementById('d-dir').value);
+  const nom  = parseFloat(document.getElementById('d-nom').value);
+  const tol  = Math.abs(parseFloat(document.getElementById('d-tol').value));
+  const cpk  = parseFloat(document.getElementById('d-cpk').value) || 1.33;
+  if (!desc || isNaN(nom) || isNaN(tol) || tol <= 0) {
+    alert('Please fill in Description, Nominal, and Tolerance.'); return;
+  }
+  dims.push({ id: nextId++, desc, dir, nom, tol, cpk });
+  clearAddForm();
+  recalc();
+  renderTable();
+  drawViz();
+}
+
+function clearAddForm() {
+  document.getElementById('d-desc').value = '';
+  document.getElementById('d-nom').value = '';
+  document.getElementById('d-tol').value = '';
+  document.getElementById('d-cpk').value = '1.33';
+  document.getElementById('d-dir').value = '1';
+}
+
+function deleteDim(id) {
+  dims = dims.filter(d => d.id !== id);
+  recalc(); renderTable(); drawViz();
+}
+
+function clearAll() {
+  dims = []; nextId = 1;
+  recalc(); renderTable(); drawViz();
+}
+
+// ─── Recalc ──────────────────────────────────────────────────────
+function recalc() {
+  const reqGap = parseFloat(document.getElementById('p-gap').value) || 0;
+  const sigma  = parseInt(document.getElementById('p-sigma').value) || 6;
+
+  if (dims.length === 0) {
+    resetResults(); return;
+  }
+
+  // Nominal stack (signed)
+  const nomStack = dims.reduce((s, d) => s + d.dir * d.nom, 0);
+  // Total tolerance — worst case
+  const wcTol = dims.reduce((s, d) => s + d.tol, 0);
+  // RSS tolerance
+  const rssTol = Math.sqrt(dims.reduce((s, d) => s + d.tol * d.tol, 0));
+  // Sigma factor: 3σ→1, 4σ→1.33, 5σ→1.67, 6σ→2
+  const sigmaFactor = sigma / 3;
+  const rssTotal = rssTol * sigmaFactor;
+
+  // Gaps
+  const wcGap  = nomStack - wcTol;
+  const rssGap = nomStack - rssTotal;
+
+  // KPI banner
+  document.getElementById('skv-dims').textContent    = dims.length;
+  document.getElementById('skv-nominal').textContent = nomStack.toFixed(3);
+
+  updateKPI('sk-wc', 'skv-wc', 'skv-wc-sub', wcGap.toFixed(3) + ' mm',
+    wcGap >= reqGap ? 's-ok' : wcGap >= 0 ? 's-warn' : 's-fail',
+    wcGap >= reqGap ? 'clears required gap' : wcGap >= 0 ? 'marginal — below required' : 'INTERFERENCE');
+
+  updateKPI('sk-rss', 'skv-rss', 'skv-rss-sub', rssGap.toFixed(3) + ' mm',
+    rssGap >= reqGap ? 's-ok' : rssGap >= 0 ? 's-warn' : 's-fail',
+    rssGap >= reqGap ? `clears at ${sigma}σ` : rssGap >= 0 ? 'marginal at σ target' : `interference at ${sigma}σ`);
+
+  // Results blocks
+  updateResultBlock('rb-wc', 'rv-wc', 'rs-wc', 'rd-wc',
+    wcGap.toFixed(4) + ' mm',
+    wcGap >= reqGap ? `✓ Clears required gap (${reqGap} mm) by ${(wcGap-reqGap).toFixed(4)} mm` :
+    wcGap >= 0 ? `⚠ Gap exists but below required ${reqGap} mm` : `✗ Interference of ${Math.abs(wcGap).toFixed(4)} mm`,
+    wcGap >= reqGap ? 'rb-ok' : wcGap >= 0 ? 'rb-warn' : 'rb-fail',
+    `Worst-case gap = Nominal stack (${nomStack.toFixed(3)}) − Σ tolerances (${wcTol.toFixed(3)})`
+  );
+
+  updateResultBlock('rb-rss', 'rv-rss', 'rs-rss', 'rd-rss',
+    rssGap.toFixed(4) + ' mm',
+    rssGap >= reqGap ? `✓ Clears at ${sigma}σ (${sigmaFactor.toFixed(2)}× RSS)` :
+    rssGap >= 0 ? `⚠ Marginal at ${sigma}σ — consider tightening tolerances` : `✗ Interference at ${sigma}σ — redesign required`,
+    rssGap >= reqGap ? 'rb-ok' : rssGap >= 0 ? 'rb-warn' : 'rb-fail',
+    `RSS tol = √Σ(tᵢ²) = ${rssTol.toFixed(4)} mm · × ${sigmaFactor.toFixed(2)} (${sigma}σ) = ${rssTotal.toFixed(4)} mm`
+  );
+
+  // Comparison gauges
+  const maxGap = Math.max(Math.abs(wcGap), Math.abs(rssGap), reqGap, 0.001) * 1.4;
+  setGauge('gf-wc', 'gv-wc', wcGap,  maxGap, wcGap >= reqGap ? 'var(--green)' : wcGap >= 0 ? 'var(--amber)' : 'var(--red)');
+  setGauge('gf-rss','gv-rss', rssGap, maxGap, rssGap >= reqGap ? 'var(--cyan)' : rssGap >= 0 ? 'var(--amber)' : 'var(--red)');
+  setGauge('gf-req','gv-req', reqGap, maxGap, 'var(--amber)');
+  document.getElementById('mc-wc').textContent  = wcGap.toFixed(4) + ' mm';
+  document.getElementById('mc-rss').textContent = rssGap.toFixed(4) + ' mm';
+  document.getElementById('mc-rss-sub').textContent = `at ${sigma}σ (${(sigmaFactor*100).toFixed(0)}% of WC tol)`;
+  document.getElementById('gv-req').textContent = reqGap.toFixed(3) + ' mm';
+
+  // Verdict
+  const verdictEl  = document.getElementById('rb-verdict');
+  const verdictVal = document.getElementById('rv-verdict');
+  const verdictSub = document.getElementById('rs-verdict');
+
+  if (wcGap >= reqGap) {
+    verdictEl.className = 'result-block rb-ok';
+    verdictVal.textContent = '✓ PASSES — Both methods clear';
+    verdictSub.textContent = `Worst-case gap: ${wcGap.toFixed(4)} mm · RSS gap: ${rssGap.toFixed(4)} mm · Required: ${reqGap} mm`;
+  } else if (rssGap >= reqGap) {
+    verdictEl.className = 'result-block rb-warn';
+    verdictVal.textContent = '⚠ PASSES RSS ONLY';
+    verdictSub.textContent = `WC fails (${wcGap.toFixed(4)} mm) but RSS passes at ${sigma}σ. Consider tightening 1–2 key tolerances.`;
+  } else if (wcGap >= 0 || rssGap >= 0) {
+    verdictEl.className = 'result-block rb-warn';
+    verdictVal.textContent = '⚠ MARGINAL — Review required';
+    verdictSub.textContent = 'Gap exists but below minimum. Reduce tolerances on highest-contributing dimensions.';
+  } else {
+    verdictEl.className = 'result-block rb-fail';
+    verdictVal.textContent = '✗ FAILS — Interference predicted';
+    verdictSub.textContent = `Interference: WC = ${Math.abs(wcGap).toFixed(4)} mm · Redesign or relax required gap.`;
+  }
+}
+
+function setGauge(fillId, valId, val, max, color) {
+  const pct = Math.max(0, Math.min(100, (val / max) * 100));
+  document.getElementById(fillId).style.width = pct + '%';
+  document.getElementById(fillId).style.background = color;
+  if (valId) document.getElementById(valId).textContent = val.toFixed(4) + ' mm';
+}
+
+function updateKPI(cardId, valId, subId, val, cls, sub) {
+  const card = document.getElementById(cardId);
+  card.className = 'sigma-card ' + cls;
+  document.getElementById(valId).textContent = val;
+  document.getElementById(subId).textContent = sub;
+}
+
+function updateResultBlock(blockId, valId, subId, detId, val, sub, cls, detail) {
+  document.getElementById(blockId).className = 'result-block ' + cls;
+  document.getElementById(valId).textContent = val;
+  document.getElementById(subId).textContent = sub;
+  document.getElementById(detId).textContent = detail;
+}
+
+function resetResults() {
+  document.getElementById('skv-dims').textContent    = '0';
+  document.getElementById('skv-nominal').textContent = '0.000';
+  document.getElementById('skv-wc').textContent      = '—';
+  document.getElementById('skv-wc-sub').textContent  = 'not calculated';
+  document.getElementById('skv-rss').textContent     = '—';
+  document.getElementById('skv-rss-sub').textContent = 'not calculated';
+  ['rb-wc','rb-rss','rb-verdict'].forEach(id => document.getElementById(id).className = 'result-block rb-info');
+  document.getElementById('rv-wc').textContent = '—';
+  document.getElementById('rv-rss').textContent = '—';
+  document.getElementById('rv-verdict').textContent = 'Add dimensions to see verdict';
+  document.getElementById('rs-verdict').textContent = '';
+  document.getElementById('mc-wc').textContent = '—';
+  document.getElementById('mc-rss').textContent = '—';
+  ['gf-wc','gf-rss','gf-req'].forEach(id => { document.getElementById(id).style.width = '0%'; });
+}
+
+// ─── Render table ─────────────────────────────────────────────────
+function renderTable() {
+  const tbody = document.getElementById('dim-tbody');
+  if (dims.length === 0) {
+    tbody.innerHTML = `<tr class="empty-row" id="dim-empty"><td colspan="8">No dimensions added yet. Use the form below to build your stack.</td></tr>`;
+    return;
+  }
+  // compute total tol for contribution %
+  const totalTolSq = dims.reduce((s,d) => s + d.tol*d.tol, 0);
+
+  tbody.innerHTML = dims.map((d, i) => {
+    const contrib = totalTolSq > 0 ? (d.tol*d.tol / totalTolSq * 100) : 0;
+    const cpkClass = d.cpk >= 1.67 ? 'color:var(--green)' : d.cpk >= 1.33 ? 'color:var(--cyan)' : d.cpk >= 1.0 ? 'color:var(--amber)' : 'color:var(--red)';
+    return `<tr>
+      <td style="font-family:var(--mono);font-size:10px;color:var(--text3)">${String(i+1).padStart(2,'0')}</td>
+      <td style="color:var(--white);font-weight:500">${d.desc}</td>
+      <td><span class="dir-badge ${d.dir > 0 ? 'dir-pos' : 'dir-neg'}">${d.dir > 0 ? '+' : '–'}</span></td>
+      <td><span class="nom-val">${d.nom.toFixed(3)}</span></td>
+      <td><span class="tol-val">±${d.tol.toFixed(4)}</span></td>
+      <td>
+        <span class="contrib-bar-wrap"><span class="contrib-bar" style="width:${Math.min(100,contrib).toFixed(0)}%"></span></span>
+        <span class="contrib-pct">${contrib.toFixed(1)}%</span>
+      </td>
+      <td><span style="font-family:var(--mono);font-size:11px;${cpkClass}">${d.cpk.toFixed(2)}</span></td>
+      <td><button class="btn-del-dim" onclick="deleteDim(${d.id})">✕</button></td>
+    </tr>`;
+  }).join('');
+}
+
+// ─── Visualizer ───────────────────────────────────────────────────
+function drawViz() {
+  const canvas = document.getElementById('viz');
+  const W = canvas.offsetWidth || 800;
+  canvas.width = W;
+  const H = 140;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = 'rgba(12,25,41,0.0)';
+  ctx.fillRect(0, 0, W, H);
+
+  if (dims.length === 0) {
+    ctx.fillStyle = '#2a4860';
+    ctx.font = "11px 'Courier Prime', monospace";
+    ctx.textAlign = 'center';
+    ctx.fillText('Add dimensions to see the stack visualizer', W/2, H/2);
+    return;
+  }
+
+  const totalNom = dims.reduce((s,d) => s + d.nom, 0);
+  const padding = 40;
+  const usableW = W - padding * 2;
+  const barH = 36;
+  const barY = H/2 - barH/2;
+  const totalTolSq = dims.reduce((s,d) => s + d.tol*d.tol, 0);
+
+  // draw segments
+  let x = padding;
+  dims.forEach((d, i) => {
+    const w = Math.max(4, (d.nom / totalNom) * usableW);
+    const contrib = totalTolSq > 0 ? d.tol*d.tol / totalTolSq : 0;
+    // color by contribution
+    const alpha = 0.3 + contrib * 1.5;
+    const col = d.dir > 0 ? `rgba(0,212,255,${Math.min(0.9,alpha)})` : `rgba(255,68,102,${Math.min(0.9,alpha)})`;
+
+    ctx.fillStyle = col;
+    ctx.fillRect(x, barY, w-2, barH);
+
+    // tolerance indicator lines
+    ctx.strokeStyle = d.dir > 0 ? 'rgba(0,255,157,0.8)' : 'rgba(255,68,102,0.8)';
+    ctx.lineWidth = 1.5;
+    const tolW = Math.max(1, (d.tol / totalNom) * usableW);
+    // left edge tol
+    ctx.beginPath(); ctx.moveTo(x, barY-6); ctx.lineTo(x, barY+barH+6); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x+tolW, barY-4); ctx.lineTo(x+tolW, barY+barH+4); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x, barY-4); ctx.lineTo(x+tolW, barY-4); ctx.stroke();
+
+    // label
+    if (w > 50) {
+      ctx.fillStyle = '#c8dff0';
+      ctx.font = "10px 'Courier Prime', monospace";
+      ctx.textAlign = 'center';
+      ctx.fillText(`${i+1}`, x + w/2, barY + barH/2 + 4);
+    }
+
+    // dimension label below
+    if (w > 30) {
+      ctx.fillStyle = '#2a4860';
+      ctx.font = "9px 'Courier Prime', monospace";
+      ctx.textAlign = 'center';
+      const label = d.desc.length > 14 ? d.desc.slice(0,12)+'…' : d.desc;
+      ctx.fillText(label, x + w/2, barY + barH + 20);
+      ctx.fillText(`±${d.tol.toFixed(3)}`, x + w/2, barY + barH + 31);
+    }
+
+    x += w;
+  });
+
+  // outer dimension line
+  ctx.strokeStyle = '#2a5278';
+  ctx.lineWidth = 0.8;
+  ctx.beginPath(); ctx.moveTo(padding, barY - 16); ctx.lineTo(W - padding, barY - 16); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(padding, barY-20); ctx.lineTo(padding, barY-12); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(W-padding, barY-20); ctx.lineTo(W-padding, barY-12); ctx.stroke();
+  ctx.fillStyle = '#6090b8';
+  ctx.font = "9px 'Courier Prime', monospace";
+  ctx.textAlign = 'center';
+  const nomStack = dims.reduce((s,d) => s + d.dir * d.nom, 0);
+  ctx.fillText(`Nominal stack: ${nomStack.toFixed(3)} mm`, W/2, barY - 20);
+}
+
+window.addEventListener('resize', () => { drawViz(); });
+
+// ─── Demo data ─────────────────────────────────────────────────────
+function loadDemo() {
+  dims = []; nextId = 1;
+  const demo = [
+    { desc:'Case inner depth',       dir:  1, nom:32.000, tol:0.050, cpk:1.45 },
+    { desc:'PCB thickness',          dir: -1, nom:1.600,  tol:0.080, cpk:1.67 },
+    { desc:'PCB-to-case gasket',     dir: -1, nom:1.200,  tol:0.100, cpk:1.33 },
+    { desc:'Component height max',   dir: -1, nom:12.500, tol:0.200, cpk:1.20 },
+    { desc:'Connector standoff',     dir: -1, nom:8.400,  tol:0.060, cpk:1.50 },
+    { desc:'Mounting boss height',   dir: -1, nom:7.800,  tol:0.050, cpk:1.67 },
+  ];
+  demo.forEach(d => dims.push({ id: nextId++, ...d }));
+  recalc(); renderTable(); drawViz();
+}
+
+// ─── Export ───────────────────────────────────────────────────────
+function exportCSV() {
+  if (dims.length === 0) { alert('No dimensions to export.'); return; }
+  const reqGap = parseFloat(document.getElementById('p-gap').value)||0;
+  const sigma  = parseInt(document.getElementById('p-sigma').value)||6;
+  const nomStack = dims.reduce((s,d) => s + d.dir * d.nom, 0);
+  const wcTol    = dims.reduce((s,d) => s + d.tol, 0);
+  const rssTol   = Math.sqrt(dims.reduce((s,d) => s + d.tol*d.tol, 0));
+  const sfactor  = sigma / 3;
+  const wcGap    = nomStack - wcTol;
+  const rssGap   = nomStack - rssTol * sfactor;
+
+  const header = ['#','Description','Direction','Nominal (mm)','Tolerance ±(mm)','Contribution (%)','Cpk'];
+  const totalTolSq = dims.reduce((s,d) => s + d.tol*d.tol, 0);
+  const rows = dims.map((d,i) => {
+    const contrib = totalTolSq > 0 ? (d.tol*d.tol/totalTolSq*100).toFixed(1) : '0';
+    return [i+1, d.desc, d.dir > 0 ? '+' : '–', d.nom.toFixed(3), d.tol.toFixed(4), contrib, d.cpk.toFixed(2)]
+      .map(v => `"${v}"`).join(',');
+  });
+  const summary = [
+    '', '──── RESULTS ────','','','','','',
+    '', `Nominal stack:,${nomStack.toFixed(4)} mm`,'','','','','',
+    '', `Worst-case gap:,${wcGap.toFixed(4)} mm`,'','','','','',
+    '', `RSS gap (${sigma}σ):,${rssGap.toFixed(4)} mm`,'','','','','',
+    '', `Required gap:,${reqGap} mm`,'','','','','',
+    '', `Assembly / System:,${document.getElementById('p-assy').value}`,'','','','','',
+    '', `Engineer:,${document.getElementById('p-eng').value}`,'','','','','',
+  ].join('\n');
+  const csv = [header.join(','), ...rows, summary].join('\n');
+  const a = document.createElement('a');
+  a.href = 'data:text/csv;charset=utf-8,' + encodeURIComponent(csv);
+  a.download = `StackUp_${document.getElementById('p-dwg').value||'export'}.csv`;
+  a.click();
+}
+
+// ─── Init ─────────────────────────────────────────────────────────
+recalc();
+drawViz();
+</script>
+</body>
+</html>
